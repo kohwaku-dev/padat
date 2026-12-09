@@ -347,9 +347,33 @@
   </footer>
 </div>
 
+<div id="lib-warning" style="display:none;margin:0 0 16px;padding:12px 14px;border:1px solid #c0392b;background:#fdecea;color:#8e2a1f;border-radius:10px;font-size:0.88rem;line-height:1.5;"></div>
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-const { PDFDocument } = PDFLib;
+/* Tab: dibuat terpisah agar tetap jalan walau pustaka CDN gagal dimuat */
+document.querySelectorAll('.tab-btn').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});
+    document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active');});
+    btn.classList.add('active');
+    document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
+  });
+});
+window.addEventListener('load', function(){
+  var missing = [];
+  if (!window.PDFLib) missing.push('pdf-lib (Gabung/Pisah/Kompres PDF)');
+  if (!window.pdfjsLib) missing.push('pdf.js (Kompres PDF)');
+  if (!window.JSZip) missing.push('JSZip (unduh ZIP)');
+  if (missing.length){
+    var w = document.getElementById('lib-warning');
+    w.style.display = 'block';
+    w.textContent = 'Pustaka berikut gagal dimuat dari internet: ' + missing.join(', ') + '. Fitur terkait tidak akan berfungsi. Periksa koneksi internet / pemblokir iklan, lalu muat ulang halaman.';
+  }
+});
+</script>
+<script>
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const PDFDocument = window.PDFLib ? PDFLib.PDFDocument : null;
+function needLib(ok, name){ if (!ok) throw new Error('Pustaka ' + name + ' belum termuat. Periksa koneksi internet lalu muat ulang halaman.'); }
 
 function formatBytes(bytes){
   if (bytes === 0) return '0 B';
@@ -394,16 +418,6 @@ function makeGauge(name, originalSize, newSize){
   });
   return wrap;
 }
-
-/* ---------------- Tabs ---------------- */
-document.querySelectorAll('.tab-btn').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
-  });
-});
 
 function setupDropzone(zoneId, inputId, onFiles){
   const zone = document.getElementById(zoneId);
@@ -501,6 +515,7 @@ document.getElementById('btn-foto-process').addEventListener('click', async ()=>
 document.getElementById('btn-foto-zip').addEventListener('click', async ()=>{
   const statusEl = document.getElementById('foto-status');
   statusEl.textContent = 'Menyiapkan ZIP...';
+  if (!window.JSZip){ statusEl.textContent='Pustaka JSZip belum termuat. Muat ulang halaman.'; statusEl.classList.add('err'); return; }
   const zip = new JSZip();
   fotoCompressedResults.forEach(r=>zip.file(r.name, r.blob));
   const content = await zip.generateAsync({type:'blob'});
@@ -554,6 +569,7 @@ document.getElementById('btn-gabung-process').addEventListener('click', async ()
   const btn = document.getElementById('btn-gabung-process');
   btn.disabled = true;
   try{
+    needLib(PDFDocument,'pdf-lib');
     statusEl.textContent = 'Menggabungkan PDF...';
     const mergedDoc = await PDFDocument.create();
     let totalOriginalSize = 0;
@@ -596,6 +612,7 @@ setupDropzone('dz-pisah','input-pisah', async files=>{
   pisahFile = file;
   infoEl.textContent = 'Membaca PDF...';
   try{
+    needLib(PDFDocument,'pdf-lib');
     const bytes = await file.arrayBuffer();
     pisahDoc = await PDFDocument.load(bytes);
     infoEl.textContent = `${file.name} — ${pisahDoc.getPageCount()} halaman, ${formatBytes(file.size)}`;
@@ -642,6 +659,7 @@ document.getElementById('btn-pisah-process').addEventListener('click', async ()=
   const btn = document.getElementById('btn-pisah-process');
   btn.disabled = true;
   try{
+    needLib(window.JSZip,'JSZip');
     const pageCount = pisahDoc.getPageCount();
     const baseName = pisahFile.name.replace(/\.pdf$/i, '');
     let groups;
@@ -703,6 +721,7 @@ document.getElementById('btn-kompres-process').addEventListener('click', async (
   const renderScale = parseFloat(document.getElementById('kompres-resolusi').value);
 
   try{
+    needLib(PDFDocument,'pdf-lib'); needLib(window.pdfjsLib,'pdf.js');
     const arrayBuffer = await kompresFile.arrayBuffer();
     const loadingTask = pdfjsLib.getDocument({data: arrayBuffer});
     const pdf = await loadingTask.promise;
